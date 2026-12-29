@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Don't take the bait</title>
+<meta name="claude:search" content="A pixel-art adventure game that teaches how to spot phishing. You swim a path as Pip, a pufferfish on day one at an underwater office, talk to coworkers, pick up props, check links, sort an inbox and try crafting a lure from the scammer's side. Security awareness training as a cozy retro role-playing game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Lexend:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light;--sea:#0b4f6c;--deep:#08324a;--foam:#f3fbf7;--ink:#0b2836;--coral:#ff5d4d;--sun:#ffc93c;--line:#a9d3cf}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--deep);color:var(--ink);font:16px/1.5 Lexend,Verdana,sans-serif;overflow:hidden}
+#app{height:100%;max-width:820px;margin:auto;position:relative;overflow:hidden;background:var(--sea)}
+#stage{position:absolute;inset:0;touch-action:none}
+canvas{image-rendering:pixelated;display:block}
+#cv{width:100%;height:100%}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,#who:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+#hud{position:absolute;inset:10px 10px auto;display:flex;gap:8px;align-items:stretch}
+#goal{flex:1;text-align:left;background:var(--foam);border:2px solid var(--ink);border-radius:4px;box-shadow:0 3px 0 var(--ink);padding:6px 12px;min-height:48px;line-height:1.3}
+#goal small{display:block;font-size:13px;color:#8d2418}
+#menu{background:var(--ink);color:#fff;border:2px solid var(--ink);border-radius:4px;padding:0 14px;min-height:48px;box-shadow:0 3px 0 #041821}
+#near{position:absolute;bottom:max(24px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+#toast{position:absolute;top:32%;left:16px;right:16px;margin:auto;width:fit-content;max-width:calc(100% - 32px);text-align:center;background:var(--ink);color:#fff;padding:12px 22px;border-radius:4px;font:700 26px/1.15 "Pixelify Sans",monospace;pointer-events:none}
+#panel{position:absolute;inset:auto 0 0;max-height:66%;overflow-y:auto;background:var(--foam);border-top:4px solid var(--ink);padding:14px 16px max(18px,env(safe-area-inset-bottom))}
+#top{display:flex;gap:12px;align-items:flex-start}
+#live{flex:1}
+#face{flex:none;width:80px;height:80px;border:2px solid var(--ink);border-radius:4px;background:#4cc3d0}
+#who{font:700 21px/1.2 "Pixelify Sans",monospace;color:#b32a1c;margin:0 0 4px}
+#panel p{margin:0 0 12px;text-wrap:pretty}
+#panel.big #who{font-size:38px;line-height:1.05;margin-bottom:8px}
+#panel.big #face{display:none}
+.ch{display:grid;gap:8px}
+.ch button{text-align:left;min-height:48px;padding:9px 14px;background:#fff;border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);border-radius:4px;overflow-wrap:anywhere}
+.ch button.cur{background:#fff0bd}
+.next{min-height:48px;padding:8px 26px;background:var(--coral);color:var(--ink);font-weight:600;border:2px solid var(--ink);box-shadow:0 3px 0 var(--ink);border-radius:4px}
+.ch button:active,.next:active{translate:0 3px;box-shadow:none}
+.link{background:none;border:0;min-height:48px;padding:0 14px;text-decoration:underline;text-underline-offset:3px}
+.two{grid-template-columns:1fr 1fr}.two button{text-align:center;font-weight:600}
+.card{border:2px solid var(--ink);background:#fff;margin:0 0 14px;border-radius:4px;overflow:hidden}
+.card h2{margin:0;padding:6px 12px;font:400 14px/1.4 Lexend,Verdana,sans-serif;background:var(--ink);color:#fff}
+.spot{display:block;width:100%;text-align:left;background:none;border:0;border-top:1px dashed var(--line);padding:9px 12px;min-height:44px}
+.spot.f{background:#fff0bd}
+.spot.btn span{display:inline-block;background:var(--sea);color:#fff;padding:5px 14px;border-radius:4px}
+.clue{display:block;font-size:14.5px;padding:0 12px 10px;background:#fff0bd}
+.clue b{overflow-wrap:anywhere}
+.msg{padding:12px}.msg b{display:block;overflow-wrap:anywhere}
+.res{font-weight:600}
+ul{margin:0 0 14px;padding-left:20px}li{margin-bottom:6px}
+#parts{position:absolute;inset:0;background:var(--foam);padding:20px 16px;overflow-y:auto}
+#parts h2{font:700 28px/1.1 "Pixelify Sans",monospace;margin:0 0 4px;color:#b32a1c}
+#parts p{margin:0 0 14px}
+#parts footer{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:16px;align-items:center}
+@media(min-width:700px){#panel{padding:20px 28px;left:24px;right:24px;bottom:24px;border:4px solid var(--ink);border-radius:6px}#panel.big{inset:auto 0 0;border-width:4px 0 0;border-radius:0}#parts{padding:32px}}
+</style>
+</head>
+<body>
+<div id="app">
+<div id="stage"><canvas id="cv" role="img" aria-label="Pixel-art underwater village. Swim with the arrow keys, or press the goal button to go straight there."></canvas></div>
+<div id="hud" hidden><button id="goal" type="button"><small></small><span></span></button><button id="menu" type="button">Menu</button></div>
+<button id="near" class="next" type="button" hidden>Talk</button>
+<div id="toast" role="status" hidden></div>
+<main id="panel"><div id="top"><div id="live" aria-live="polite"><h1 id="who" tabindex="-1">Don't take the bait</h1><div id="say"></div></div><canvas id="face" width="64" height="64" aria-hidden="true"></canvas></div><div id="act"></div></main>
+<section id="parts" aria-labelledby="ph" hidden><h2 id="ph">Jump to a part</h2><p>The story runs in order, but you can start anywhere.</p><div class="ch" id="plist"></div><footer><button class="next" id="back" type="button">Back to the game</button><button class="link" id="snd" type="button">Sound on</button><button class="link" id="home" type="button">Home screen</button></footer></section>
+</div>
+<script>
+{
+/* ---------- STORY: edit the words here ----------
+   who/t: speaker and line. n: next step. ch: choices [label, next step]. '!' ends the talk and moves the story on.
+   card: a message with tappable spots [text, what Pip notices, short name]. hit: counts as a bite. up: Pip is on the hook. */
+const PARTS=['The path in','Your desk','A text from the boss','The call','Moe’s secret','The boat'];
+const CARDS={
+ email:{h:'Email, 9:04 a.m.',spots:[
+  ['From: Lagoon IT Support','The full address is <b>help@lagoon-accounts.pond</b> Everyone at your company is @lagoon.reef. A sender can type any name they like, so check the address.','the sender’s address'],
+  ['Your password expires in 30 minutes!','A countdown is there to make you move before you think.','the countdown'],
+  ['Dear employee, confirm your password to keep your account.','IT can reset a password without knowing it, so they never need you to confirm yours.','the request for your password'],
+  ['Keep my password','Press and hold to see where it goes: <b>lagoon.reef.login-check.pond</b> The end of the address is what counts. This site belongs to login-check.pond, not Lagoon.','where the button goes','btn']]},
+ text:{h:'Text message, 12:15 p.m.',spots:[
+  ['From: (555) 555-0142','That number isn’t in your contacts, or in the staff directory.','the unknown number'],
+  ['Hi Pip, it’s Octavia. I’m stuck in a client meeting and can’t talk.','How convenient. “Can’t talk” stops you from hearing the voice.','“can’t talk”'],
+  ['Please buy five $200 gift cards for the client. I’ll pay you back today.','Gift cards work like cash. Once someone has the codes, the money is gone.','the gift cards']]},
+ code:{h:'Text message, 3:32 p.m.',spots:[
+  ['Your Lagoon sign-in code is 481 920.','You aren’t signing in to anything right now. So who is?','a code you didn’t ask for'],
+  ['Do not share this code with anyone, including Lagoon staff.','That includes the voice on the phone.','the warning in the text']]}
+};
+const PI='Pinch, head of security',MO='Moe, your desk neighbor',OC='Octavia, your boss',RA='Ray, on the phone',ME='You, as Pip';
+const N={
+ i1:{who:PI,f:'pinch',t:'“You must be Pip! Welcome to Lagoon & Co. I’m Pinch. I keep us off the hook.”',ch:[['“What hook?”','i2'],['“Nice hat.”','iHat']]},
+ iHat:{who:PI,f:'pinch',t:'“Thank you. It came with the job. So did the problem.”',n:'i2'},
+ i2:{who:PI,f:'pinch',t:'“See those lines? Somebody up there is fishing for our passwords. One bite and they can swim right in, so everyone here looks out for everyone else.”',n:'i3'},
+ i3:{who:PI,f:'pinch',t:'“You’re a puffer, so use it. Every odd detail you notice puffs you up. Now follow the path to your desk, and don’t touch the lures.”',n:'!',b:'Start swimming'},
+
+ u1:{who:'A USB drive',f:'usb',t:'It’s just lying on the path. The label says “Salaries, private.”',ch:[['Plug it in to see whose it is','uBite'],['Leave it where it is','uLeave'],['Take it back to Pinch, unplugged','!']]},
+ uBite:{hit:1,up:1,f:'pip',who:'Uh oh',t:'You plug it in. There are no salaries on it, just a program that starts copying your files.',n:'uBite2'},
+ uBite2:{who:PI,f:'pinch',t:'Snip! “Got you. Someone dropped that there on purpose, and picked a label nobody could resist. Let’s try that again.”',n:'u1',b:'Try again'},
+ uLeave:{who:ME,f:'pip',t:'You’d be fine. But the next fish along the path might be more curious than you.',n:'u1',b:'Think again'},
+ u2:{who:PI,f:'pinch',t:'“Found on the ground, with a juicy label? That’s bait. I’ll open it on a computer that isn’t connected to anything. Good start, Pip.”',n:'!',b:'On to my desk'},
+
+ e1:{who:'Your first email',f:'pip',t:'Tap anything that looks odd. Then decide.',card:'email',ch:[['Tap the button and sign in','eBite'],['Delete it','eDel'],['Report it to Pinch','eRep']]},
+ eBite:{hit:1,up:1,f:'pip',who:'Uh oh',t:'You type your password. The page blinks and goes blank. Then a fishing line goes tight.',n:'eBite2'},
+ eBite2:{who:PI,f:'pinch',t:'Snip! “Got you. Change that password now, and anywhere else you’ve used it. Then take another look at that email.”',n:'e1',b:'Look again'},
+ eDel:{who:MO,f:'moe',t:'The email is gone from your inbox. Then you hear Moe. “Ooh, my password’s expiring! Good thing they told me.”',n:'eDel2'},
+ eDel2:{who:ME,f:'pip',t:'Deleting it kept you safe. It did nothing for Moe, or for the 40 others who got the same email.',ch:[['Stop Moe, and report it to Pinch','eRep']]},
+ eRep:{good:1,who:'Reply from Pinch',f:'pinch',t:'“Good catch. I just pulled that email out of 41 inboxes.”',missed:'email',n:'!',b:'Get up from my desk'},
+
+ l1:{who:MO,f:'moe',t:'“You’re good at this! I’ve got three pages to open and a pile of links. Which ones are really ours? We’re lagoon.reef.”',n:'links',b:'Show me the links'},
+ links:{f:'moe'},
+ l9:{good:1,who:MO,f:'moe',t:'“So I find the ending, then read the word right before it. Lagoon, dot, reef. Got it. I’ll never fall for one now.”',n:'!',b:'Time for lunch'},
+
+ t1:{who:'Your phone buzzes',f:'pip',t:'You’ve got a mouthful of kelp when a text comes in. Tap what looks odd.',card:'text',ch:[['“On it! Which store?”','tGo'],['“Is this really Octavia?”','tAsk'],['Go and find Octavia','!']]},
+ tAsk:{who:'“Octavia”',f:'pip',t:'“Yes it’s me!! Please hurry.” Well, of course it says yes. Asking the person who texted you proves nothing.',n:'t1',b:'Think again'},
+ tGo:{who:'“Octavia”',f:'pip',t:'“Any store. Send me photos of the codes on the back. Keep it between us, it’s a surprise!”',ch:[['Buy the cards and send the codes','tBite'],['Go and find Octavia first','!']]},
+ tBite:{hit:1,up:1,f:'pip',who:'Uh oh',t:'You send the photos. The codes are spent within a minute. That’s $1,000 and a hook in your lip.',n:'tBite2'},
+ tBite2:{who:PI,f:'pinch',t:'Snip! “Tell me and the card company right away. Sometimes they can freeze what’s left. Now, how could you have checked it was Octavia?”',n:'t1',b:'Try again'},
+ tOk:{good:1,who:OC,f:'octavia',t:'“Gift cards? I’ve been here all morning with eight cups of coffee. That isn’t me.”',ch:[['“Sorry to bother you.”','tOk2'],['“I had a funny feeling.”','tOk2']]},
+ tOk2:{who:OC,f:'octavia',t:'“I’m glad you came over. If I ever ask for money or something secret, check in person or call the number in the directory. I’ll never be annoyed.”',missed:'text',n:'!',b:'Back to the path'},
+
+ c1:{who:RA,f:'ray',t:'“Hi Pip, Ray from the help desk. Somebody’s trying to break into your account, but don’t worry, I can stop it.”',n:'c2'},
+ c2:{who:RA,f:'ray',t:'“I’ve just sent you a code. Read it back to me and I’ll lock them out.” Your phone buzzes.',card:'code',ch:[['“Sure, it’s 481 920.”','cBite'],['“What’s your employee number?”','cAsk'],['Hang up and go to the help desk','cOk']]},
+ cAsk:{who:RA,f:'ray',t:'“20417. And your boss is Octavia, right?” It sounds convincing. But you can’t check the number, and anyone could look up your boss.',n:'c2',b:'Think again'},
+ cBite:{hit:1,up:1,f:'pip',who:'Uh oh',t:'“Perfect,” says Ray, and hangs up. That code was the last lock on your account, and you just opened it.',n:'cBite2'},
+ cBite2:{who:PI,f:'pinch',t:'Snip! “I’ve signed you out everywhere, so Ray is locked out too. A sign-in code is only for the screen you’re signing in on. Never for a person.”',n:'c2',b:'Take the call again'},
+ cOk:{good:1,who:RA,f:'ray',t:'“Wait, there’s no time! You’ll lose everything if you…” Click.',n:'!',b:'Go to the help desk'},
+ cOk2:{who:PI,f:'pinch',t:'“We don’t have a Ray. They already had your password, probably from an old leak, and only needed that code. Let’s change it.”',missed:'code',n:'!',b:'Phew'},
+
+ m1:{who:MO,f:'moe',t:'“Pip? I opened an invoice an hour ago and it asked for my password. I typed it in. I think it was fake. Please don’t tell anyone.”',ch:[['“Your secret’s safe with me.”','mHide'],['“Just change your password. It’ll be fine.”','mHalf'],['“Let’s tell Pinch now. I’ll come with you.”','!']]},
+ mHide:{hit:1,rain:1,f:'moe',who:'Twenty minutes later',t:'Everyone in the office gets an invoice from Moe. It really is Moe’s account, so everyone trusts it. The hooks come down like rain.',n:'m1',b:'Rewind'},
+ mHalf:{who:ME,f:'pip',t:'It’s a start. But the thief may still be signed in, or may be having Moe’s mail forwarded to them. Security can check for that. You and Moe can’t.',n:'m1',b:'Think again'},
+ mOk:{good:1,who:PI,f:'pinch',t:'“An hour ago? Then we have a real chance. I’ll sign Moe out everywhere, reset the password and check the mailbox.”',n:'mOk2'},
+ mOk2:{who:PI,f:'pinch',t:'“And Moe, you’re not in trouble. Everyone bites sometime. It’s the bites nobody tells me about that sink us.”',n:'mOk3'},
+ mOk3:{who:PI,f:'pinch',t:'“Now, Pip. The angler left the boat tied up at the end of the path. Want to see how it looks from the other side?”',n:'!',b:'Go to the boat'},
+
+ b1:{who:'The angler’s tackle box',f:'tackle',t:'No worms in here. Just a laptop, open to a search page. A note says, “Next: Dot, who pays the bills at Puddle & Sons umbrellas.”',n:'craft',b:'Think like the angler'},
+ craft:{f:'tackle'},
+ r0:{who:PI,f:'pinch',t:'“They’re coming back! Seven messages just landed. Some are real, some are bait. Sort them and we can all go home.”',n:'rush',b:'Open the inbox'},
+ rush:{f:'pip'}
+};
+/* page wanted, addresses [text, why it is wrong], the right one has no reason */
+const LINKS=[
+ ['the benefits page',[['lagoon-benefits.pond','The ending is lagoon-benefits.pond. That’s a different address with our name in it.'],['benefits.lagoon.reef'],['lagoon.reef.benefits-now.pond','It starts with our name, but it ends in benefits-now.pond. The end is what counts.']]],
+ ['the payroll page',[['lag00n.reef/payroll','Look closely. Those are zeros, not the letter o.'],['lagoon-payroll.reef','That’s lagoon-payroll, not lagoon. Anyone could have bought it.'],['lagoon.reef/payroll']]],
+ ['the shared files',[['files.lagoon.reef/lunch-menu'],['files.lagoon.reef.view-doc.pond/lunch-menu','Read up to the first slash. It ends in view-doc.pond.'],['lagoonreef.pond/files','The dot moved. This one is lagoonreef.pond.']]]
+];
+/* The hacker level. Everyone here is made up. posts: [text, how a scammer uses it (none = no use), line it adds to the message] */
+const NET=[
+ {k:'wanda',name:'Wanda Puddle',job:'CEO, Puddle & Sons',boss:1,posts:[
+  ['Off to the umbrella fair in Coral City! Back in the office Friday.','Now you know when Wanda is away and hard to reach.','I’m at the fair in Coral City until Friday, so I can’t talk.'],
+  ['Huge thanks to Dot for finishing the stock count. What a star!','You can praise Dot for something real.','Great work on the stock count, by the way.'],
+  ['My snail turned ten today.','Sweet, but it won’t get Dot to do anything.'],
+  ['As I always say: onward and upward! W.','That’s how Wanda signs off. Now you can sound like Wanda.','Onward and upward! W.']],
+  asks:['Please approve the attached payment before my boat docks.','“Wanda, away at the fair”']},
+ {k:'basil',name:'Basil Brine',job:'Head of HR, Puddle & Sons',boss:1,posts:[
+  ['Reminder, team: benefits sign-up closes this Friday!','A real deadline. You don’t even have to invent one.','Benefits sign-up closes this Friday and yours isn’t done.'],
+  ['Day 40 of my sourdough. It’s mostly sand.','Relatable, but no use to you.'],
+  ['We’ve moved to a brand-new staff portal. Say hello to it!','Everyone expects a strange new page. Perfect cover.','You’ll need to use the new staff portal.'],
+  ['Your friend in HR, always. Basil','That’s how Basil signs off. Now you can sound like Basil.','Your friend in HR, always. Basil']],
+  asks:['Sign in here today to keep your benefits.','“Basil, your friend in HR”']},
+ {k:'kit',name:'Kit Finley',job:'Intern, started Monday'}
+];
+const ASK2=['Call me when you have a minute.','Reply with every password you have.'];
+/* sender, message, is it phishing?, why */
+const RUSH=[
+ ['payroll@lagoon.reef','Your pay slip is ready. Sign in to the payroll site the way you usually do.',0,'Right address, no link and no rush. It lets you get there your own way.'],
+ ['Text from (555) 555-0199','Your parcel is on hold. Pay the $1.99 fee at parcel-fee.pond',1,'The small fee is the bait. They’re after your card number.'],
+ ['octavia@lagoon.reef','The team meeting has moved to 10 tomorrow. Same room.',0,'Right address, and it doesn’t ask you for anything.'],
+ ['Sign-in app','Approve sign-in? This is request 6 in the last two minutes.',1,'You aren’t signing in. They have your password and hope you’ll tap yes to stop the buzzing. Deny it and tell Pinch.'],
+ ['billing@kelp-supply.reef, your usual supplier','We’ve changed banks. Please send this month’s payment to our new account.',1,'The address is right, but a supplier’s mailbox can be hijacked. Call them on the number you already have before any money moves.'],
+ ['pinch@lagoon.reef','Reminder: the fire drill is Thursday at 2. No need to reply.',0,'Right address, nothing to click and nothing to hand over. Not everything is a trap.'],
+ ['Poster in the break room','Free snacks for staff! Scan this code and sign in with your work account.',1,'A QR code is a link you can’t read. Snacks shouldn’t need your work password.']
+];
+
+/* people's small talk when they aren't part of the current step */
+const CHAT={pinch:['“If something feels fishy, ask me. That’s the whole job.”','“Swim along, Pip. The path is that way.”'],moe:['“I click everything. It’s how I find things.”','“Do you think the kelp bar has soup?”'],octavia:['“Eight arms and I’m still behind on email.”','“You can always come and ask me in person.”']};
+const TIPS=['A password manager won’t fill in your password on a fake site. If it stays quiet, look at the address again.','Voices can be faked now. If a familiar voice asks for something odd, hang up and call back on a number you already had.','Bookmark the pages you sign in to. Then you never need the link in the email.','Passkeys only work on the real site, so there’s nothing to type into a fake one.'];
+
+/* ---------- WORLD ---------- */
+const MW=300,MH=1200;
+const Q=[ /* part, goal, place, step it opens, button */
+ [1,'Say hello to Pinch','gate','i1','Talk'],
+ [1,'Look at the thing on the path','usb','u1','Pick up'],
+ [1,'Take the drive back to Pinch','gate','u2','Talk'],
+ [2,'Check the email at your desk','desk','e1','Sit down'],
+ [2,'Help Moe with some links','moe','l1','Talk'],
+ [3,'Get lunch at the kelp bar','bar','t1','Eat'],
+ [3,'Find Octavia and ask','octavia','tOk','Talk'],
+ [4,'Answer the ringing phone','booth','c1','Answer'],
+ [4,'Ask at the real help desk','help','cOk2','Talk'],
+ [5,'See what’s wrong with Moe','rock','m1','Talk'],
+ [5,'Take Moe to Pinch','help','mOk','Talk'],
+ [6,'Look inside the empty boat','boat','b1','Look']
+];
+const AT={gate:[205,1070],usb:[112,962],desk:[82,822],moe:[218,812],bar:[214,672],octavia:[78,582],booth:[226,476],help:[84,386],rock:[222,322],boat:[150,142]};
+const LIMIT=[0,890,745,520,350,250,90]; /* how far up Pip can swim in each part */
+const FROM=[0,1150,870,725,515,345,245];
+const PATH=[[150,1500],[150,1090],[112,980],[150,890],[140,815],[150,745],[165,670],[130,590],[150,520],[170,470],[135,390],[165,330],[150,250],[150,170]];
+const BOT=[[262,1010],[34,742],[268,560],[36,300]];
+const LURES=[[150,1005,60],[150,770,75],[150,620,60],[150,425,60]];
+const FLORA=[];{let r=7;const rnd=()=>(r=r*16807%2147483647)/2147483647;
+ for(let i=0;i<150;i++){const x=rnd()*MW,y=210+rnd()*980;if(dist(x,y)>27&&!Object.values(AT).concat(BOT).some(a=>Math.abs(a[0]-x)<40&&Math.abs(a[1]-y)<38))FLORA.push([x,y,Math.floor(rnd()*5),rnd()])}}
+function dist(x,y){let m=1e9;for(let i=1;i<PATH.length;i++){const[a,b]=PATH[i-1],[c,d]=PATH[i],l=(c-a)**2+(d-b)**2,t=Math.max(0,Math.min(1,((x-a)*(c-a)+(y-b)*(d-b))/l));m=Math.min(m,Math.hypot(x-a-t*(c-a),y-b-t*(d-b)))}return m}
+
+/* ---------- GAME ---------- */
+const $=i=>document.getElementById(i);
+const fresh=()=>({scr:'home',q:0,node:null,x:150,y:1150,bites:0,found:{},bot:[],li:0,lw:null,cw:null,cp:[],cn:null,ca:null,cd:0,ri:0,rs:0,ra:null});
+let S=fresh(),mute=false,ac,dest=null,want=null,nearK=null,keys={},hurt=0,lastT=0,tt,talk={},pw=0;
+try{mute=localStorage.getItem('bait-mute')==='1'}catch(e){}
+function beep(...fs){
+ if(mute)return;
+ try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume();
+  fs.forEach((f,i)=>{const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+i*.08;o.type='square';o.frequency.value=f;v.gain.setValueAtTime(.03,t);v.gain.exponentialRampToValueAtTime(.001,t+.12);o.connect(v).connect(ac.destination);o.start(t);o.stop(t+.13)})}catch(e){}
+}
+const part=()=>Q[S.q][0];
+function where(k){ /* where each person is right now */
+ if(k==='pinch')return S.q<3?AT.gate:S.q>=11&&S.node?[205,165]:AT.help;
+ if(k==='moe')return S.q<9?AT.moe:S.q===10?MF:S.q>10?[128,392]:AT.rock;
+ return AT[k]}
+const MF=[222,322];
+const people=()=>['pinch','moe','octavia'];
+const puff=()=>{const n=N[S.node];if(hurt>0)return .9;if(!n)return 0;if(n.card)return (S.found[n.card]||[]).length/CARDS[n.card].spots.length;return n.good?.6:0};
+function toast(h){$('toast').textContent=h;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,2100)}
+function adv(){
+ if(S.q>=Q.length-1){go('r0');return}
+ const p=part();S.q++;S.node=null;dest=want=null;
+ if(S.q===10){MF[0]=AT.rock[0];MF[1]=AT.rock[1]}
+ if(part()!==p){beep(523,659,784,1047);toast('Part '+part()+': '+PARTS[part()-1])}else beep(523,659);
+ draw();$('goal').focus({preventScroll:true})}
+function go(id){
+ if(id==='!')return adv();
+ S.node=id;dest=want=null;$('toast').hidden=true;const n=N[id];
+ if(n.hit){S.bites++;beep(300,220,150,90)}else if(n.good)beep(440,554,659,880);else beep(420);
+ draw();focusTop()}
+const focusTop=()=>{$('panel').scrollTop=0;$('who').focus({preventScroll:true})};
+function jump(p){S.scr='world';S.node=null;S.q=Q.findIndex(q=>q[0]===p);S.x=150;S.y=FROM[p];S.li=0;S.lw=null;Object.assign(S,{cw:null,cp:[],cn:null,ca:null,cd:0});S.ri=S.rs=0;S.ra=null;dest=want=null;MF[0]=AT.rock[0];MF[1]=AT.rock[1];$('parts').hidden=true;draw();toast('Part '+p+': '+PARTS[p-1]);beep(523,659,784)}
+function openAt(k){
+ if(k===Q[S.q][2]||(k==='pinch'&&/gate|help/.test(Q[S.q][2]))||(k==='moe'&&Q[S.q][2]==='rock'))return go(Q[S.q][3]);
+ const c=CHAT[k];if(!c)return;talk[k]=(talk[k]||0)+1;
+ N.chat={who:{pinch:PI,moe:MO,octavia:OC}[k],f:k,t:c[talk[k]%c.length],n:'x',b:'Bye for now'};go('chat')}
+function targets(){const q=Q[S.q],t=[[q[2],q[2]==='rock'?AT.rock:AT[q[2]],q[4],1]];
+ people().forEach(k=>{const w=where(k);if(S.q===10&&k==='moe')return;if(Math.hypot(w[0]-t[0][1][0],w[1]-t[0][1][1])>8)t.push([k,w,'Talk'])});return t}
+function swim(k){const t=targets().find(a=>a[0]===k);if(t){want=k;dest=[t[1][0]+(t[1][0]>150?-30:30),t[1][1]+6];if(/usb|boat/.test(k))dest=[t[1][0],t[1][1]+12]}}
+
+function add(p,tag,cls,html,fn){const e=document.createElement(tag);if(cls)e.className=cls;e.innerHTML=html;if(tag==='button')e.type='button';if(fn)e.onclick=fn;p.append(e);return e}
+function cardView(k,act){
+ const c=CARDS[k],f=S.found[k]=S.found[k]||[],d=add(act,'div','card','<h2>'+c.h+'</h2>');
+ c.spots.forEach((s,i)=>{const on=f.includes(i);
+  add(d,'button','spot'+(s[3]?' btn':'')+(on?' f':''),'<span>'+s[0]+'</span>',()=>{if(!f.includes(i)){f.push(i);beep(520+f.length*110,700+f.length*110);draw();$('act').querySelectorAll('.spot')[i].focus({preventScroll:true})}}).setAttribute('aria-expanded',on);
+  if(on)add(d,'span','clue',s[1])})}
+function draw(){
+ const say=$('say'),act=$('act'),pn=$('panel'),w=S.scr==='world';say.innerHTML='';act.innerHTML='';
+ $('hud').hidden=!w;pn.hidden=w&&!S.node;pn.className=w?'':'big';
+ if(w){$('goal').children[0].textContent='Part '+part()+' of 6';$('goal').children[1].textContent=S.node?PARTS[part()-1]:Q[S.q][1];$('goal').disabled=!!S.node}
+ if(S.scr==='home'){
+  $('who').textContent='Don’t take the bait';add(say,'p','','You’re Pip, a pufferfish on day one at a very wet office. Somebody in a boat wants your password.');
+  add(act,'button','next','Start your first day',()=>{const m=fresh();m.scr='world';S=m;beep(523,659,784);draw();toast('Part 1: '+PARTS[0])});
+  add(act,'button','link','Choose a part',()=>menu());
+ }else if(S.scr==='end')end(say,act);
+ else if(S.node){
+  const n=N[S.node];$('who').textContent=n.who||'';
+  if(S.node==='rush')rush(say,act);else if(S.node==='links')links(say,act);else if(S.node==='craft')craft(say,act);
+  else{
+   add(say,'p','',n.t);
+   if(n.missed){const f=S.found[n.missed]||[],m=CARDS[n.missed].spots.filter((s,i)=>!f.includes(i)).map(s=>s[2]);
+    if(m.length)add(say,'p','','You could also have noticed '+(m.length>1?m.slice(0,-1).join(', ')+' and '+m.at(-1):m[0])+'.')}
+   if(n.card)cardView(n.card,act);
+   if(n.ch){const c=add(act,'div','ch','');n.ch.forEach(([l,to])=>add(c,'button','',l,()=>go(to)))}
+   else add(act,'button','next',n.b||'Next',()=>{if(n.n==='x'){S.node=null;draw()}else go(n.n)});
+  }}
+ window.claude?.hot?.snapshot?.(()=>{const o={...S};if(o.node==='chat'||o.node==='tip')o.node=null;return o});
+ if(still)requestAnimationFrame(paint);
+}
+function links(say,act){
+ const r=LINKS[S.li];$('who').textContent='Links, '+(S.li+1)+' of '+LINKS.length;
+ if(S.lw==='ok'){add(say,'p','','<span class="res">That’s ours.</span> Everything before the first slash ends in lagoon.reef.');
+  add(act,'button','next',S.li<LINKS.length-1?'Next page':'Done',()=>{S.lw=null;if(S.li<LINKS.length-1){S.li++;beep(420);draw();focusTop()}else go('l9')});return}
+ add(say,'p','',S.lw!==null?'<span class="res">Not that one.</span> '+r[1][S.lw][1]:'Moe wants '+r[0]+'. Which link is safe to open?');
+ const c=add(act,'div','ch','');r[1].forEach((o,i)=>add(c,'button','',o[0],()=>{if(o[1]){S.lw=i;beep(200,140)}else{S.lw='ok';beep(660,880)}draw();focusTop()}))}
+function craft(say,act){
+ const w=$('who'),set=o=>{Object.assign(S,o);draw();focusTop()},P=NET[S.cw];
+ N.craft.f=P&&P.boss&&!S.cd?P.k:P&&S.cd?'dot':'tackle';
+ const mail=()=>add(act,'div','card','<h2>To Dot, from '+P.asks[1]+'</h2><div class="msg">Hi Dot, '+[...S.cp].sort((a,b)=>(a===3)-(b===3)||a-b).filter(i=>i!==3).map(i=>P.posts[i][2]).concat(S.ca>=0?[[P.asks[0],...ASK2][S.ca]]:[]).concat(S.cp.includes(3)?['<br>'+P.posts[3][2]]:[]).join(' ')+'</div>');
+ if(S.cw===null||S.cw===2){
+  w.textContent='Who does Dot trust?';
+  add(say,'p','',S.cw===2?'Dot has never met Kit, and nobody rushes to do an intern’s bidding. Pick someone Dot would say yes to.':'You search Pondbook, where everyone at Puddle & Sons has a public work profile. Who will you pretend to be?');
+  const c=add(act,'div','ch','');NET.forEach((o,i)=>add(c,'button','','<b>'+o.name+'</b><br>'+o.job,()=>{beep(i===2?200:520);set({cw:i,cp:[],cn:null})}));return}
+ if(S.cp.length<2){
+  w.textContent=P.name+'’s profile';
+  add(say,'p','',S.cn!==null?P.posts[S.cn][1]+(S.cp.length?' One more.':''):'Read the posts. Pick two that would help you sound like '+P.name.split(' ')[0]+'.');
+  const d=add(act,'div','card','<h2>Pondbook: '+P.name+', '+P.job+'</h2>');
+  P.posts.forEach((o,i)=>add(d,'button','spot'+(S.cp.includes(i)?' f':''),o[0],()=>{if(S.cp.includes(i))return;beep(o[2]?700:220);set({cn:i,cp:o[2]?[...S.cp,i]:S.cp})}));
+  add(act,'button','link','Search for someone else',()=>set({cw:null,cp:[],cn:null}));return}
+ if(!(S.ca===0)){
+  w.textContent='What should Dot do?';
+  add(say,'p','',S.ca===1?'Dot calls the real '+P.name.split(' ')[0]+', and your plan is over. Pick again.':S.ca===2?'Far too blunt. Dot laughs and deletes it. Pick again.':P.posts[S.cn][1]+' Your message is writing itself. Now finish it.');
+  const t=S.ca;S.ca=-1;mail();S.ca=t;const c=add(act,'div','ch','');[2,0,1].forEach(i=>add(c,'button','','“'+[P.asks[0],...ASK2][i]+'”',()=>{beep(i?200:880);set({ca:i})}));return}
+ const f=P.name.split(' ')[0];
+ if(!S.cd){w.textContent='Dot bites';add(say,'p','','Every detail in it is true, and every one was public. It took you two minutes.');mail();add(act,'button','next','Rewind, and be Dot',()=>set({cd:1}));return}
+ w.textContent='Now you’re Dot';
+ if(S.cd===1||S.cd===2||S.cd===3){
+  add(say,'p','',S.cd===2?'The details are all real. That’s exactly why they’re in there. They don’t tell you who sent it.':S.cd===3?'“Of course it’s me!” comes the answer. You just asked the scammer.':'This just landed in your inbox. How do you find out if it’s really '+f+'?');
+  mail();const c=add(act,'div','ch','');
+  [['Check that the details are true',2],['Reply and ask, “Is this you?”',3],['Call '+f+' on the number in the staff directory',4]].forEach(([l,v])=>add(c,'button','',l,()=>{beep(v===4?880:200);set({cd:v})}));return}
+ add(say,'p','','<span class="res">'+f+' picks up.</span> “I never sent that!” One phone call beats all that research, because it goes to the real '+f+' and not to whoever wrote the message.');
+ add(act,'button','next','Close the tackle box',()=>go('r0'))}
+function rush(say,act){
+ const r=RUSH[S.ri];$('who').textContent='Message '+(S.ri+1)+' of '+RUSH.length;
+ add(act,'div','card','<div class="msg"><b>'+r[0]+'</b>'+r[1]+'</div>');
+ if(S.ra===null){
+  const c=add(act,'div','ch two','');
+  [['Real',0],['Phishy',1]].forEach(([l,v])=>add(c,'button','',l,()=>{S.ra=v;if(v===r[2]){S.rs++;beep(660,880)}else beep(200,140);draw();focusTop()}));
+ }else{
+  const ok=S.ra===r[2];
+  add(say,'p','','<span class="res">'+(ok?'Yes, ':'Not quite. ')+(r[2]?(ok?'it’s phishy.':'This one is phishy.'):(ok?'it’s real.':'This one is real.'))+'</span> '+r[3]);
+  add(act,'button','next',S.ri<RUSH.length-1?'Next message':'Finish the day',()=>{S.ra=null;if(S.ri<RUSH.length-1){S.ri++;beep(420);draw();focusTop()}else{beep(440,554,659,880,1109);S.scr='end';S.node=null;draw();focusTop()}});
+ }
+}
+
+function end(say,act){
+ const b=S.bites,s=S.rs,t=RUSH.length;
+ $('who').textContent=b===0&&s>=t-1?'The one that got away':b<=1&&s>=t-2?'Hard to hook':'Wiser than this morning';
+ add(say,'p','',(b?`You took the bait ${b===1?'once':b===2?'twice':b+' times'}`:'You never took the bait')+`, sorted ${s} of ${t} messages correctly and found ${S.bot.length} of ${BOT.length} bottles.`);
+ add(say,'ul','','<li><b>Look past the name.</b> Check the address, the number and where a link really goes. True details prove nothing.</li><li><b>Check another way.</b> Go in person, or call a number you already had.</li><li><b>Tell security fast.</b> Especially if you bit.</li>');
+ add(act,'button','next','Play again',()=>{S=fresh();draw();focusTop()});add(act,'button','link','Choose a part',()=>menu())}
+function menu(){const l=$('plist');l.innerHTML='';PARTS.forEach((p,i)=>add(l,'button',S.scr==='world'&&part()===i+1?'cur':'',(i+1)+'. '+p,()=>jump(i+1)));
+ $('back').textContent=S.scr==='world'?'Back to the game':'Back';$('parts').hidden=false;l.children[0].focus()}
+$('menu').onclick=menu;$('back').onclick=()=>$('parts').hidden=true;
+$('home').onclick=()=>{S=fresh();$('parts').hidden=true;draw();focusTop()};
+$('goal').onclick=()=>swim(Q[S.q][2]);
+$('near').onclick=()=>nearK&&openAt(nearK);
+const lab=()=>{$('snd').textContent=mute?'Sound off':'Sound on'};lab();
+$('snd').onclick=()=>{mute=!mute;lab();try{localStorage.setItem('bait-mute',mute?'1':'0')}catch(e){}beep(660)};
+
+/* ---------- MOVING ---------- */
+const free=()=>S.scr==='world'&&!S.node&&$('parts').hidden;
+let down=false;
+function aim(e,first){const r=$('cv').getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W+CX,y=(e.clientY-r.top)/r.height*H+CY;
+ if(first){const t=targets().find(a=>Math.abs(a[1][0]-x)<24&&y>a[1][1]-46&&y<a[1][1]+16);if(t){down=false;return swim(t[0])}}
+ want=null;dest=[x,y+8]}
+$('stage').onpointerdown=e=>{if(free()){down=true;aim(e,1)}};
+$('stage').onpointermove=e=>{if(down&&free())aim(e)};
+addEventListener('pointerup',()=>down=false);addEventListener('pointercancel',()=>down=false);
+const KM={ArrowUp:'u',w:'u',ArrowDown:'d',s:'d',ArrowLeft:'l',a:'l',ArrowRight:'r',d:'r'};
+addEventListener('keydown',e=>{if(e.key==='Escape')$('parts').hidden=true;if(!free())return;const k=KM[e.key];
+ if(k){keys[k]=1;dest=want=null;e.preventDefault()}
+ else if((e.key===' '||e.key==='Enter')&&nearK&&!e.target.closest('#menu,#near')){e.preventDefault();openAt(nearK)}});
+addEventListener('keyup',e=>{const k=KM[e.key];if(k)delete keys[k]});addEventListener('blur',()=>keys={});
+const lurePos=(l,T)=>[l[0]+(still?l[2]:Math.sin(T*.9+l[1])*l[2]),l[1]];
+let face=1;
+function step(dt,T){
+ if(hurt>0)hurt-=dt;
+ let vx=(keys.r?1:0)-(keys.l?1:0),vy=(keys.d?1:0)-(keys.u?1:0);
+ if(dest&&!vx&&!vy){vx=dest[0]-S.x;vy=dest[1]-S.y;const d=Math.hypot(vx,vy);
+  if(d<3){dest=null;vx=vy=0;if(want){const w=want;want=null;return openAt(w)}}}
+ const m=Math.hypot(vx,vy);
+ if(m){const sp=Math.min(m>1.5?m:99,78*dt);S.x+=vx/m*sp;const oy=S.y;S.y+=vy/m*sp;if(Math.abs(vx)>.2)face=vx>0?1:-1;
+  S.x=Math.max(14,Math.min(MW-14,S.x));const lim=LIMIT[part()]+14;if(S.y<lim){S.y=lim;if(dest&&!want&&oy<=lim+1&&Math.abs(vx)<3)dest=null}S.y=Math.min(MH-14,S.y)}
+ if(S.q===10){const d=Math.hypot(S.x-MF[0],S.y-MF[1]);if(d>34){MF[0]+=(S.x-MF[0])/d*76*dt;MF[1]+=(S.y-MF[1])/d*76*dt}}
+ BOT.forEach((b,i)=>{if(!S.bot.includes(i)&&Math.hypot(b[0]-S.x,b[1]-S.y)<16){S.bot.push(i);N.tip={who:'A message in a bottle',f:'bottle',good:1,t:TIPS[i],n:'x',b:'Keep it'};go('tip')}});
+ if(hurt<=0&&!want)LURES.forEach(l=>{const p=lurePos(l,T);if(Math.hypot(p[0]-S.x,p[1]-S.y)<15){hurt=1.3;S.y=Math.min(MH-14,S.y+20);dest=null;beep(260,180);toast('Boing! Too puffy to hook.')}});
+}
+
+/* ---------- PIXEL ART ---------- */
+let g=$('cv').getContext('2d');const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const K='#0b2836';let W=180,CX=0,CY=0,H=120;
+const P={x:50,y:70,r:9},HK={y:20};
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
+function E(cx,cy,rx,ry,c){cx=Math.round(cx);cy=Math.round(cy);for(let y=-Math.floor(ry);y<=ry;y++){const w=Math.round(rx*Math.sqrt(Math.max(0,1-(y*y)/((ry+.4)*(ry+.4)))));R(cx-w,cy+y,w*2+1,1,c)}}
+const O=(x,y,rx,ry,c)=>{E(x,y,rx+1,ry+1,K);E(x,y,rx,ry,c)};
+const eye=(x,y,d=0)=>{R(x-2,y-3,5,6,K);R(x-1,y-2,3,4,'#fff');R(x+d,y-1,2,3,K)};
+const SKY=[['#bdeef0','#4cc3d0','#2399b5','#14708f'],['#c9f2ee','#4fc6d2','#2399b5','#14708f'],['#d7f7ea','#63d2cf','#2ba6b6','#177a92'],['#ffe6b0','#6fc6c0','#2f97ab','#186a88'],['#ffd08a','#79b4b4','#33849f','#1a5a7c'],['#ffb07a','#a48fa8','#4d6d96','#274b73'],['#ff9a76','#c0809c','#5f6092','#2f4070']];
+function bg(c,T,floor){
+ const p=SKY[c],top=Math.round(H*.15);
+ R(0,0,W,top,p[0]);R(W*.68,2,9,9,c>4?'#fff1b8':'#fffbe0');
+ const bands=3,bh=(floor-top)/bands;
+ for(let i=0;i<bands;i++){R(0,top+i*bh,W,bh+1,p[i+1]);if(i)for(let x=0;x<W;x+=4){R(x,top+i*bh-2,2,2,p[i+1]);R(x+2,top+i*bh+1,2,1,p[i])}}
+ for(let x=-8;x<W;x+=16){const o=Math.sin(T*1.5+x)*1.2;R(x,top+o,8,2,'#f3fbf7')}
+ g.globalAlpha=.09;for(let i=0;i<4;i++)for(let y=top+2;y<floor;y+=3)R(W*(.12+i*.26)+(y-top)*.35,y,12,3,'#fff');g.globalAlpha=1;
+ // far reef
+ for(let i=0;i<9;i++)E(i*W/8,floor,14+i*7%11,9+i*5%13,'#1a6480');
+ // kelp
+ [[.04,40],[.1,26],[.9,34],[.97,46]].forEach(([x,h],k)=>{for(let y=0;y<h;y+=3){const s=Math.sin(T+y*.18+k)*2.2;R(W*x+s,floor-y,3,3,'#1f7a55');if(y%9===0)R(W*x+s+(y%2?-4:3),floor-y,4,3,'#35a06a')}});
+ R(0,floor,W,H,'#f0cf86');R(0,floor,W,2,'#fbe6b0');
+ for(let i=0;i<W/7;i++)R((i*37)%W,floor+5+(i*13)%(H-floor),3,1,'#d3aa5e');
+}
+function desk(x,f){R(x-1,f-13,36,6,K);R(x,f-12,34,4,'#ff8d7a');R(x+3,f-8,4,12,'#c9503f');R(x+27,f-8,4,12,'#c9503f');
+ R(x+8,f-31,20,15,K);R(x+10,f-29,16,11,'#bdf3ee');R(x+12,f-27,8,2,'#2399b5');R(x+12,f-23,11,1,'#2399b5');R(x+16,f-16,4,3,K);
+ R(x+1,f-17,5,4,'#fff');R(x+6,f-16,1,2,'#fff')}
+function boat(bx,T){const y=H*.15+Math.sin(T)*1;
+ E(bx,y-1,19,5,K);R(bx-22,y-7,45,6,K);R(bx-21,y-6,43,4,'#b5543b');R(bx-21,y-4,43,2,'#8c3a2b');
+ R(bx-3,y-15,8,9,K);R(bx-2,y-14,6,8,'#3b4a7a');E(bx+1,y-18,3,3,'#e8b48c');R(bx-4,y-21,11,2,K);R(bx-1,y-24,5,3,K);
+ for(let i=0;i<12;i++)R(bx-4-i*1.6,y-11-i*.6,2,1,K);return bx-23}
+function lure(x,y,b){
+ R(x,y-10,1,8,'#dfe9ea');R(x,y-3,2,9,'#8fa3ad');R(x-4,y+5,6,2,'#8fa3ad');R(x-5,y+2,2,4,'#8fa3ad');
+ if(b==='mail'){R(x-9,y-6,19,13,K);R(x-8,y-5,17,11,'#fff');for(let i=0;i<8;i++){R(x-8+i,y-5+i*.7,1,1,K);R(x+8-i,y-5+i*.7,1,1,K)}R(x-1,y,3,3,'#ff5d4d')}
+ if(b==='gift'){R(x-9,y-6,19,13,K);R(x-8,y-5,17,11,'#ff5d4d');R(x-3,y-5,3,11,'#ffc93c');R(x-8,y-1,17,2,'#ffc93c')}
+ if(b==='key'){E(x,y-2,5,5,K);E(x,y-2,4,4,'#ffc93c');E(x,y-2,1,1,K);R(x-1,y+3,4,10,K);R(x,y+3,2,9,'#ffc93c');R(x+2,y+8,3,2,'#ffc93c')}
+}
+function pip(x,y,r,p,T,sad){
+ // spines, tail, fins
+ const n=16;for(let i=0;i<n;i++){const a=i/n*6.283,l=1+p*5;for(let k=0;k<l;k++)R(x+Math.cos(a)*(r+1+k),y+Math.sin(a)*(r*.92+1+k),k<l-2?2:1,k<l-2?2:1,k<1?K:'#e07b1f')}
+ const w=Math.round(Math.sin(T*6)*1.5);
+ R(x-r-7,y-5+w,6,10,K);R(x-r-6,y-4+w,5,8,'#ff9a2e');
+ O(x,y,r,r*.92,'#ffc93c');
+ g.save();g.beginPath();g.rect(x-r-1,y+r*.25,r*2+3,r);g.clip();E(x,y,r,r*.92,'#fff3cf');g.restore();
+ R(x-r*.55,y-r*.65,3,2,'#e8962a');R(x-r*.15,y-r*.8,2,2,'#e8962a');R(x-r*.7,y-r*.25,2,2,'#e8962a');
+ R(x-r*.45,y+1+w*.5,5,4,K);R(x-r*.45+1,y+2+w*.5,3,2,'#ff9a2e');
+ const e=r*.45;eye(x+e-3,y-r*.25,1);eye(x+e+4,y-r*.25,1);
+ if(sad){R(x+e-1,y+r*.35,4,4,K)}else{R(x+e-1,y+r*.35,5,1,K);R(x+e+(p>.6?-2:4),y+r*.35-1,1,1,K)}
+}
+const NPC={
+ pinch(x,f,T){const y=f-12,s=Math.sin(T*3)*2;
+  for(const d of[-1,1]){for(let i=0;i<3;i++){R(x+d*(9+i*3)-1,y+4+i,3,8-i,K);R(x+d*(9+i*3),y+4+i,1,7-i,'#d63e33')}
+   R(x+d*15-2,y-8,4,10,K);R(x+d*15-1,y-8,2,9,'#e8493c');O(x+d*18,y-13+s*d,6,6,'#ff5d4d');R(x+d*18-1,y-20+s*d,3,8,K)}
+  O(x,y,13,9,'#ff5d4d');E(x-3,y-5,6,2,'#ff8d7a');
+  R(x-5,y-14,2,6,K);R(x+4,y-14,2,6,K);eye(x-4,y-15,-1);eye(x+5,y-15,-1);
+  R(x-9,y-22,19,3,K);R(x-7,y-27,15,5,K);R(x-6,y-26,13,4,'#28407a');R(x-1,y-25,3,3,'#ffc93c');
+  R(x-4,y+1,9,2,K);R(x-3,y+3,7,1,K);R(x+5,y+3,4,4,'#ffc93c')},
+ octavia(x,f,T){const y=f-24;
+  for(let i=-3;i<=3;i++)for(let k=0;k<7;k++){const s=Math.sin(T*2+k*.6+i)*1.6;R(x+i*5+i*k*.5+s-1,y+8+k*2.3,6,4,K)}
+  for(let i=-3;i<=3;i++)for(let k=0;k<7;k++){const s=Math.sin(T*2+k*.6+i)*1.6;R(x+i*5+i*k*.5+s,y+8+k*2.3,4,3,k%2?'#8d55c7':'#a46add')}
+  O(x,y-2,14,14,'#a46add');E(x-4,y-9,6,3,'#c493f2');
+  for(const d of[-6,5]){R(x+d-4,y-5,9,9,K);R(x+d-3,y-4,7,7,'#e9fbff');R(x+d-2,y-1,2,3,K)}R(x-2,y-2,3,1,K);
+  R(x-3,y+7,7,1,K);R(x-4,y+6,1,1,K);R(x+4,y+6,1,1,K);
+  const c=x-24,cy=y+14+Math.sin(T*2);R(c-1,cy-1,9,9,K);R(c,cy,7,7,'#fff');R(c+1,cy+1,5,1,'#6b3f24')},
+ moe(x,f,T){for(let pass=0;pass<2;pass++)for(let k=0;k<30;k++){const s=Math.sin(T*2+k*.16)*3*(1-k/40);pass?R(x-5+s,f-6-k,11,2,k%6<2?'#4fae62':'#6fcf78'):R(x-6+s,f-7-k,13,3,K)}
+  const s=Math.sin(T*2+4.8)*1;O(x-3+s,f-40,11,8,'#6fcf78');E(x-1+s,f-45,6,2,'#a0eba0');eye(x-8+s,f-42,-1);eye(x+s,f-42,-1);R(x-10+s,f-35,9,1,K);R(x-6+s,f-34,2,2,'#fff');
+  R(x-13,f-9,27,15,K);R(x-12,f-8,25,13,'#c96b3c');R(x-12,f-8,25,3,'#e88f5a');R(x-14,f-11,29,3,K)},
+ ray(x,f,T){const y=f-34;R(x-25,y-22,50,46,K);R(x-23,y-20,46,42,'#28335c');R(x-23,y-20,46,8,'#3f4d85');
+  R(x-20,y-17,2,2,'#ff5d4d');for(let i=0;i<8;i++){const h=2+Math.abs(Math.sin(T*5+i*1.3))*6;R(x-12+i*4,y+18-h,2,h,'#ffc93c')}
+  const w=Math.sin(T*3)*2;for(let i=0;i<20;i++){const h=9-i*.42;R(x-i,y-2-h/2+i*.15*w*.4,1,h+3,'#7d8fb8');R(x+i,y-2-h/2+i*.15*w*.4,1,h+3,'#7d8fb8')}
+  E(x,y-3,7,8,'#93a5cf');R(x-4,y-6,3,2,K);R(x+2,y-6,3,2,K);R(x-3,y+1,7,1,K);R(x+3,y,1,1,K);
+  R(x-8,y-7,2,5,K);R(x+7,y-7,2,5,K);R(x-7,y-12,15,2,K)}
+};
+
+function coral(x,y,k,v){
+ if(k===0){const c=v>.5?'#ff7f8f':'#ff9d5c';for(const[a,h]of[[-6,9],[0,15],[6,11]]){R(x+a-2,y-h-1,5,h+1,K);R(x+a-1,y-h,3,h,c)}R(x-8,y-5,17,4,K);R(x-7,y-4,15,2,c)}
+ else if(k===1){O(x,y-5,8,6,v>.5?'#8d7fb0':'#6f8fa3');E(x-2,y-8,4,2,v>.5?'#ab9fca':'#93b0c0')}
+ else if(k===2)for(let i=-1;i<2;i++)for(let j=0;j<14+i*3;j+=3){R(x+i*5+Math.sin(j*.4+i+PT)*1.6,y-j-3,3,3,j%6?'#176b52':'#2f9a68')}
+ else if(k===3){R(x-1,y-9,3,9,'#f6e3c8');O(x,y-10,7,4,'#ff5d7a');R(x-3,y-12,2,2,'#fff');R(x+2,y-11,2,2,'#fff')}
+ else{for(let i=0;i<5;i++)R(x+Math.cos(i*1.256-1.57)*4-1,y+Math.sin(i*1.256-1.57)*4-1,3,3,'#ffb03c');R(x-2,y-2,5,5,'#ffc93c')}}
+let PT=0,map;
+NPC.wanda=(x,f,T)=>{const y=f-20;O(x+3,y+2,17,14,'#3f8f5a');for(const[a,b]of[[-4,-5],[7,-5],[2,3],[12,4],[-8,5]])E(x+a+3,y+b,3,3,'#6fc07a');O(x-12,y-7,9,9,'#a8d98a');eye(x-15,y-8,-1);eye(x-8,y-8,-1);R(x-15,y-2,6,1,K);R(x-20,y-19,17,3,K);R(x-17,y-24,11,6,K);R(x-16,y-23,9,4,'#ff5d4d')};
+NPC.basil=(x,f,T)=>{const y=f-28;for(let k=0;k<26;k++)R(x+2+Math.sin(k*.22)*5-5,y+4+k,Math.max(4,13-k*.35)+2,2,K);for(let k=0;k<25;k++)R(x+3+Math.sin(k*.22)*5-5,y+4+k,Math.max(4,13-k*.35),1,k%5<2?'#e8862e':'#ffb03c');O(x,y-3,9,9,'#ffb03c');R(x-20,y-2,13,6,K);R(x-19,y-1,12,4,'#ffb03c');eye(x-3,y-5,-1);for(let i=0;i<4;i++)R(x-4+i*4,y-16+i%2,3,5,'#e8493c');R(x-3,y+9,3,8,'#b32a1c')};
+NPC.dot=(x,f,T)=>{const y=f-20;R(x+14,y-8,8,16,K);R(x+15,y-7,6,14,'#ff7f8f');O(x,y,16,12,'#ff9fb0');for(const[a,b]of[[3,-6],[8,1],[1,5]])E(x+a,y+b,2,2,'#fff');eye(x-8,y-3,-1);R(x-13,y+4,6,1,K);R(x-2,y-28,1,16,K);E(x-2,y-24,13,5,K);E(x-2,y-25,12,4,'#ffc93c');R(x-16,y-22,30,4,'#4cc3d0')};
+function makeMap(){map=document.createElement('canvas');map.width=MW;map.height=MH+300;const keep=g;g=map.getContext('2d');
+ R(0,0,MW,MH+300,'#2a9d94');let r=3;const rnd=()=>(r=r*16807%2147483647)/2147483647;
+ for(let i=0;i<320;i++)E(rnd()*MW,rnd()*(MH+300),6+rnd()*14,3+rnd()*7,rnd()>.5?'#27938d':'#32a99c');
+ for(let y=0;y<MH+300;y+=2)for(let x=0;x<MW;x+=2){const w=dist(x,y)+Math.sin(x*.21+y*.13)*2;if(w<22)R(x,y,2,2,w<18?'#f3d58f':w<20?'#dbb468':'#1f7f7d')}
+ for(let i=0;i<500;i++){const x=rnd()*MW,y=rnd()*MH,d=dist(x,y);if(d<16)R(x,y,3,1,rnd()>.5?'#dbb468':'#fbe6b4');else if(d>26){R(x,y,1,3,'#1f7f7d');R(x+2,y-1,1,4,'#1f7f7d')}}
+ const deck=(x,y,w,h,a,b)=>{R(x-1,y-1,w+2,h+2,K);R(x,y,w,h,a);for(let j=0;j<h;j+=8){R(x,y+j,w,1,b);for(let i=(j/8%2)*14;i<w;i+=28)R(x+i,y+j,1,8,b)}};
+ deck(26,790,248,62,'#d98e6a','#b96f4f');
+ R(27,553,104,60,K);R(28,554,102,58,'#5b3a8c');R(33,559,92,48,'#8a5cc4');R(40,566,78,34,'#a97be0');
+ deck(170,650,104,44,'#7fc4b6','#5da596');deck(28,366,110,48,'#7fa8d9','#5c84b8');
+ for(let y=0;y<205;y+=2){const e=190+Math.sin(y)*2;for(let x=0;x<MW;x+=2)if(y<184+Math.sin(x*.09)*8)R(x,y,2,2,(x+y)%22<2?'#8fe0e6':'#5fc9d8')}
+ deck(132,118,36,74,'#c98a56','#a56a3c');
+ g=keep}
+const icon={usb(x,y){R(x-8,y-5,13,10,K);R(x-7,y-4,11,8,'#ff5d4d');R(x+5,y-3,6,6,K);R(x+5,y-2,5,4,'#dfe9ea');R(x-5,y-2,6,3,'#fff')},
+ bottle(x,y){R(x-3,y-13,6,6,K);R(x-2,y-12,4,5,'#b77b4a');R(x-6,y-8,12,14,K);R(x-5,y-7,10,12,'#bdf3ee');R(x-2,y-5,5,8,'#fff3cf');R(x-1,y-3,3,1,'#b32a1c')},
+ tackle(x,y){R(x-13,y-8,26,16,K);R(x-12,y-7,24,14,'#d6493c');R(x-12,y-2,24,2,K);R(x-3,y-4,6,5,'#ffc93c');R(x-5,y-12,10,4,K);R(x-3,y-11,6,3,'#5fc9d8')}};
+function drawPip(x,y,T,p,sad){g.save();if(face<0){g.translate(Math.round(x)*2,0);g.scale(-1,1)}pip(x,y,9+p*5,p,T,sad);g.restore()}
+function world(T){
+ const n=N[S.node]||{},q=Q[S.q],p=pw+=(puff()-pw)*(still?1:.25);PT=T;
+ CX=W>=MW?(MW-W)/2:Math.max(0,Math.min(MW-W,S.x-W/2));CY=Math.max(-44,Math.min(S.node?MH:MH-H,S.y-H*(S.node?.26:.58)));CX=Math.round(CX);CY=Math.round(CY);
+ R(0,0,W,H,'#2a9d94');g.save();g.translate(-CX,-CY);R(0,-50,MW,50,'#5fc9d8');g.drawImage(map,0,0);
+ const A=[],put=(y,f)=>{if(y>CY-20&&y<CY+H+60)A.push([y,f])};
+ FLORA.forEach(f=>put(f[1],()=>coral(...f)));
+ put(AT.desk[1],()=>desk(AT.desk[0]-34,AT.desk[1]-6));put(AT.moe[1]-9,()=>desk(AT.moe[0]+16,AT.moe[1]-10));
+ put(AT.bar[1]-12,()=>{const[x,y]=AT.bar;R(x-3,y-46,58,6,K);for(let i=0;i<7;i++)R(x-2+i*8,y-45,8,7,i%2?'#fff':'#ff5d4d');R(x,y-38,3,30,K);R(x+49,y-38,3,30,K);R(x-3,y-18,58,16,K);R(x-2,y-17,56,14,'#e0a05e');R(x-2,y-17,56,3,'#f6c78a');for(let i=0;i<3;i++){R(x+8+i*14,y-24,7,7,K);R(x+9+i*14,y-23,5,5,'#fff');R(x+10+i*14,y-26,3,3,'#2f9a68')}});
+ put(AT.booth[1]-6,()=>{const[x,y]=AT.booth,s=q[2]==='booth'&&!S.node?Math.sin(T*30)*1.3:0;R(x+2+s,y-52,28,50,K);R(x+4+s,y-50,24,46,'#ff5d4d');R(x+7+s,y-42,18,24,'#bdf3ee');R(x+12+s,y-38,8,14,K);R(x+14+s,y-36,4,5,'#ffc93c');R(x+7+s,y-48,18,3,'#fff');if(s)for(let i=0;i<3;i++)R(x-6+i*3,y-52-i*3,2,3,'#ffc93c')});
+ put(AT.help[1]-14,()=>{const[x,y]=AT.help;R(x-48,y-20,34,20,K);R(x-47,y-19,32,18,'#28407a');R(x-47,y-19,32,4,'#4766ad');R(x-34,y-12,6,6,'#ffc93c')});
+ put(AT.boat[1]-20,()=>{const x=150,y=112+Math.sin(T)*1;E(x,y+6,40,8,'#3ea6b8');R(x-40,y-10,81,14,K);R(x-39,y-9,79,12,'#b5543b');R(x-39,y-9,79,3,'#e0805f');R(x-34,y+4,69,4,K);R(x-34,y+3,69,3,'#8c3a2b');icon.tackle(x+12,y-16);R(x-30,y-30,2,22,K);R(x-30,y-30,16,2,K)});
+ people().forEach(k=>{const w=where(k);put(w[1]+1,()=>{g.globalAlpha=.25;E(w[0],w[1]+5,16,4,K);g.globalAlpha=1;NPC[k](w[0],w[1]+6,T)})});
+ if(S.q===1)put(AT.usb[1],()=>icon.usb(AT.usb[0],AT.usb[1]+Math.sin(T*4)));
+ BOT.forEach((b,i)=>{if(!S.bot.includes(i))put(b[1],()=>{icon.bottle(b[0],b[1]+Math.sin(T*2+i)*2);if(Math.sin(T*3+i)>.6)R(b[0]+7,b[1]-12,2,2,'#fff')})});
+ const lift=n.up?22:0,wob=Math.sin(T*2.4)*1.5;
+ put(S.y,()=>{g.globalAlpha=.28;E(S.x,S.y+7,9+p*4,3,K);g.globalAlpha=1;
+  if(n.up){for(let i=CY;i<S.y-lift-6;i++)R(S.x+9,i,1,1,'#eaf7f7')}
+  if(S.q===2)icon.usb(S.x+face*-12,S.y-2);
+  drawPip(S.x,S.y-7-lift-p*3+wob,n.up?T*3:T,p,n.up)});
+ LURES.forEach(l=>{const c=lurePos(l,T);put(c[1]+1,()=>{g.globalAlpha=.2;E(c[0],c[1]+6,8,2,K);g.globalAlpha=1;for(let y=CY;y<c[1]-16;y++)R(c[0],y,1,1,'#eaf7f7');lure(c[0],c[1]-8,'mail')})});
+ const lm=LIMIT[part()];if(part()<6)put(lm,()=>{for(let x=4;x<MW;x+=9)for(let j=0;j<20;j+=4)R(x+Math.sin(T*1.5+x+j*.2)*2,lm-j,5,4,(j+x)%8<4?'#145c49':'#1f7a55')});
+ A.sort((a,b)=>a[0]-b[0]).forEach(a=>a[1]());
+ if(n.rain)for(let i=0;i<8;i++){const x=CX+W*(.06+i*.125),y=CY+30+((T*16+i*31)%(H*.32));for(let j=CY;j<y-6;j++)R(x,j,1,1,'#eaf7f7');lure(x,y,'mail')}
+ if(!S.node){const a=AT[q[2]],h=q[2]==='usb'?18:q[2]==='desk'?48:q[2]==='boat'?66:60,y=a[1]-h+Math.sin(T*5)*2.5,m=q[2]==='bar'||q[2]==='booth'?16:q[2]==='desk'?-16:0;
+  const cy=Math.max(CY+44,Math.min(CY+H-30,y)),off=cy!==y,x=Math.max(CX+12,Math.min(CX+W-12,a[0]+m)),d=off&&a[1]<S.y?-1:1;
+  for(let i=0;i<6;i++){R(x-6+i,cy+i*d-(i?0:1),13-i*2,1+(i?0:1),K)}for(let i=0;i<4;i++)R(x-4+i,cy+(i+.6)*d,9-i*2,1,'#ffc93c')}
+ g.globalAlpha=.1;for(let y=Math.floor(CY/26)*26;y<CY+H;y+=26)for(let x=0;x<MW;x+=34){const o=Math.sin(T*.8+x*.7+y)*7;R(x+o+(y/26%2)*17,y+o*.5,13,2,'#fff');R(x+o+12+(y/26%2)*17,y+o*.5+2,6,2,'#fff')}g.globalAlpha=1;
+ g.restore()}
+function poster(T){
+ const fin=S.scr==='end',ph=$('panel').getBoundingClientRect().height/$('stage').getBoundingClientRect().height,vis=Math.max(90,Math.round(H*(1-ph))),keepH=H;H=vis;
+ const floor=H-17,m=W/2;bg(fin?6:0,T,floor);const lx=boat(fin?W*.84:m+16,T),t=H*.15-18;
+ if(!fin){const y=H*.45+Math.sin(T*2)*1.5;for(let i=t;i<y-8;i++)R(lx,i,1,1,'#eaf7f7');lure(lx,y,'mail')}
+ NPC.pinch(m+46,floor+6,T);if(fin)NPC.moe(m-2,floor+6,T);
+ face=1;pip(m-50,H*(fin?.6:.62)+Math.sin(T*2.4)*2,fin?16:12,fin?.8:.35,T);
+ for(let i=0;i<7;i++){const y=floor-((T*9+i*23)%(floor-H*.2)),x=W*((i*.17+.07)%1)+Math.sin(T+i)*3;R(x,y,2+i%2,2+i%2,'#d8f7f4')}
+ H=keepH}
+function portrait(T){const n=N[S.node];if(!n||S.scr!=='world')return;const keep=g;g=$('face').getContext('2d');R(0,0,64,64,'#4cc3d0');R(0,48,64,16,'#2399b5');const f=n.f;
+ if(f==='pip'){const k=face;face=1;pip(33,33,13+pw*8,pw,T,n.up);face=k}else if(icon[f]){g.save();g.translate(32,34);g.scale(2,2);icon[f](0,0);g.restore()}
+ else NPC[f](f==='octavia'?35:32,f==='ray'?66:f==='moe'?57:f==='octavia'?56:51,T);
+ g=keep}
+function size(){const r=$('stage').getBoundingClientRect(),s=Math.max(1.5,Math.min(r.width/190,r.height/250));W=Math.ceil(r.width/s);H=Math.ceil(r.height/s);const c=$('cv');c.width=W;c.height=H}
+function paint(t){t=t||performance.now();const T=still?1:t/1000,dt=Math.min(.1,(t-lastT)/1000);lastT=t;
+ if(free()){step(dt,T);nearK=null;if(free()){const c=targets().filter(a=>Math.hypot(a[1][0]-S.x,a[1][1]-S.y)<44).sort((a,b)=>Math.hypot(a[1][0]-S.x,a[1][1]-S.y)-Math.hypot(b[1][0]-S.x,b[1][1]-S.y)-(b[3]||0)*9+(a[3]?-9:0));if(c[0]){nearK=c[0][0];$('near').textContent=c[0][2]}}}else nearK=null;
+ $('near').hidden=!nearK;
+ S.scr==='world'?world(T):poster(T);portrait(T)}
+function loop(t){requestAnimationFrame(loop);if(!document.hidden&&t-lastT>30)paint(t)}
+const ro=new ResizeObserver(()=>{size();paint()});
+function start(d){if(d&&d.scr&&(!d.node||N[d.node]))S=Object.assign(fresh(),d);size();makeMap();draw();ro.observe($('stage'));requestAnimationFrame(loop)}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>
